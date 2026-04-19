@@ -8,5 +8,15 @@
     "expiresAt": 1776571094259,
     "isActive": false,
     "isExpired": true
+  },
+  "04P6-CUSN-58UB-L8GL": {
+    "licenseKey": "04P6-CUSN-58UB-L8GL",
+    "fileId": "5031d70a-53d2-42ba-9f2b-68b5d1a4d809",
+    "durationMinutes": 3,
+    "createdAt": 1776573900975,
+    "activatedAt": 1776573952374,
+    "expiresAt": 1776574132374,
+    "isActive": false,
+    "isExpired": true
   }
 }
