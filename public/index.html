@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文件加密过期删除系统</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'Microsoft YaHei', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    
+    .header {
+      text-align: center;
+      color: white;
+      margin-bottom: 30px;
+    }
+    
+    .header h1 {
+      font-size: 2.5em;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+    }
+    
+    .header p {
+      font-size: 1.1em;
+      opacity: 0.9;
+    }
+    
+    .card {
+      background: white;
+      border-radius: 15px;
+      padding: 30px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+    }
+    
+    .card h2 {
+      color: #333;
+      margin-bottom: 20px;
+      font-size: 1.5em;
+      border-bottom: 2px solid #667eea;
+      padding-bottom: 10px;
+    }
+    
+    .upload-area {
+      border: 3px dashed #667eea;
+      border-radius: 10px;
+      padding: 50px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      background: #f8f9ff;
+    }
+    
+    .upload-area:hover, .upload-area.dragover {
+      border-color: #764ba2;
+      background: #f0f2ff;
+    }
+    
+    .upload-area .icon {
+      font-size: 4em;
+      color: #667eea;
+      margin-bottom: 15px;
+    }
+    
+    .upload-area p {
+      color: #666;
+      font-size: 1.1em;
+    }
+    
+    .file-info {
+      margin-top: 20px;
+      padding: 15px;
+      background: #f8f9ff;
+      border-radius: 8px;
+      display: none;
+    }
+    
+    .file-info.show {
+      display: block;
+    }
+    
+    .file-info .file-name {
+      font-weight: bold;
+      color: #333;
+      margin-bottom: 10px;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 8px;
+      color: #333;
+      font-weight: bold;
+    }
+    
+    .form-group input[type="number"],
+    .form-group input[type="text"] {
+      width: 100%;
+      padding: 12px 15px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      font-size: 1em;
+      transition: border-color 0.3s;
+    }
+    
+    .form-group input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .form-group .duration-options {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    
+    .duration-options button {
+      padding: 8px 15px;
+      border: 2px solid #667eea;
+      background: white;
+      color: #667eea;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.3s;
+      font-size: 0.9em;
+    }
+    
+    .duration-options button:hover,
+    .duration-options button.active {
+      background: #667eea;
+      color: white;
+    }
+    
+    .btn {
+      padding: 12px 30px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      cursor: pointer;
+      transition: all 0.3s;
+      font-weight: bold;
+    }
+    
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+    
+    .btn-success {
+      background: #28a745;
+      color: white;
+    }
+    
+    .btn-success:hover {
+      background: #218838;
+    }
+    
+    .result {
+      margin-top: 20px;
+      padding: 20px;
+      border-radius: 8px;
+      display: none;
+    }
+    
+    .result.show {
+      display: block;
+    }
+    
+    .result.success {
+      background: #d4edda;
+      border: 1px solid #c3e6cb;
+      color: #155724;
+    }
+    
+    .result.error {
+      background: #f8d7da;
+      border: 1px solid #f5c6cb;
+      color: #721c24;
+    }
+    
+    .result .license-key {
+      background: white;
+      padding: 15px;
+      border-radius: 5px;
+      font-family: 'Courier New', monospace;
+      font-size: 1.2em;
+      font-weight: bold;
+      color: #667eea;
+      text-align: center;
+      margin: 15px 0;
+      letter-spacing: 2px;
+    }
+    
+    .result .info-row {
+      margin: 10px 0;
+      padding: 10px;
+      background: white;
+      border-radius: 5px;
+    }
+    
+    .result .info-row .label {
+      font-weight: bold;
+      color: #333;
+    }
+    
+    .actions {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    
+    .loading {
+      text-align: center;
+      padding: 20px;
+    }
+    
+    .loading .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 10px;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .client-info {
+      background: #fff3cd;
+      border: 1px solid #ffeaa7;
+      border-radius: 8px;
+      padding: 15px;
+      margin-top: 20px;
+    }
+    
+    .client-info h3 {
+      color: #856404;
+      margin-bottom: 10px;
+    }
+    
+    .client-info p {
+      color: #856404;
+      margin-bottom: 10px;
+    }
+    
+    .tabs {
+      display: flex;
+      margin-bottom: 20px;
+      border-bottom: 2px solid #ddd;
+    }
+    
+    .tab {
+      padding: 10px 20px;
+      cursor: pointer;
+      color: #666;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: all 0.3s;
+    }
+    
+    .tab:hover {
+      color: #667eea;
+    }
+    
+    .tab.active {
+      color: #667eea;
+      border-bottom-color: #667eea;
+      font-weight: bold;
+    }
+    
+    .tab-content {
+      display: none;
+    }
+    
+    .tab-content.active {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🔐 文件加密过期删除系统</h1>
+      <p>安全加密文件，设置过期时间，需要卡密才能解密使用</p>
+    </div>
+    
+    <div class="card">
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('upload')">上传加密</div>
+        <div class="tab" onclick="switchTab('verify')">验证卡密</div>
+      </div>
+      
+      <div id="upload-tab" class="tab-content active">
+        <h2>📁 上传文件</h2>
+        
+        <div class="upload-area" id="uploadArea">
+          <div class="icon">📤</div>
+          <p>拖拽文件到这里，或点击选择文件</p>
+          <p style="font-size: 0.9em; color: #999; margin-top: 10px;">支持所有文件类型（图片、文档、压缩包等）</p>
+        </div>
+        <input type="file" id="fileInput" style="display: none;">
+        
+        <div class="file-info" id="fileInfo">
+          <div class="file-name" id="fileName"></div>
+          <div class="form-group">
+            <label for="durationMinutes">⏱️ 设置加密时长（分钟）</label>
+            <input type="number" id="durationMinutes" value="60" min="1" step="1">
+            <div class="duration-options">
+              <button type="button" onclick="setDuration(3)">3分钟</button>
+              <button type="button" onclick="setDuration(5)">5分钟</button>
+              <button type="button" onclick="setDuration(30)">30分钟</button>
+              <button type="button" onclick="setDuration(60)" class="active">1小时</button>
+              <button type="button" onclick="setDuration(1440)">24小时</button>
+              <button type="button" onclick="setDuration(10080)">7天</button>
+            </div>
+          </div>
+          
+          <button class="btn btn-primary" id="encryptBtn" onclick="encryptFile()">
+            🔒 加密文件并生成卡密
+          </button>
+        </div>
+        
+        <div class="result" id="uploadResult"></div>
+      </div>
+      
+      <div id="verify-tab" class="tab-content">
+        <h2>✅ 验证卡密</h2>
+        
+        <div class="form-group">
+          <label for="verifyLicenseKey">输入卡密</label>
+          <input type="text" id="verifyLicenseKey" placeholder="例如：ABCD-1234-EFGH-5678">
+        </div>
+        
+        <button class="btn btn-primary" onclick="verifyLicense()">
+          🔍 验证卡密
+        </button>
+        
+        <div class="result" id="verifyResult"></div>
+      </div>
+    </div>
+    
+    <div class="card client-info">
+      <h3>📋 使用说明</h3>
+      <p>1. 上传文件并设置加密时长</p>
+      <p>2. 系统会生成唯一卡密并提供加密文件下载</p>
+      <p>3. 用户需要使用客户端程序解密，输入卡密激活</p>
+      <p>4. 卡密激活后，在设置的时长内有效</p>
+      <p>5. 过期后，即使已解密的文件也会无法打开，需要新的卡密</p>
+    </div>
+  </div>
+  
+  <script>
+    const API_BASE = window.location.origin;
+    let selectedFile = null;
+    
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+      
+      event.target.classList.add('active');
+      document.getElementById(tabName + '-tab').classList.add('active');
+    }
+    
+    function setDuration(minutes) {
+      document.getElementById('durationMinutes').value = minutes;
+      document.querySelectorAll('.duration-options button').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      event.target.classList.add('active');
+    }
+    
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    
+    uploadArea.addEventListener('click', () => {
+      fileInput.click();
+    });
+    
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.classList.add('dragover');
+    });
+    
+    uploadArea.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+    });
+    
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+      
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        handleFileSelect(files[0]);
+      }
+    });
+    
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) {
+        handleFileSelect(e.target.files[0]);
+      }
+    });
+    
+    function handleFileSelect(file) {
+      selectedFile = file;
+      document.getElementById('fileName').textContent = `📄 已选择: ${file.name} (${formatFileSize(file.size)})`;
+      document.getElementById('fileInfo').classList.add('show');
+      document.getElementById('uploadResult').classList.remove('show');
+    }
+    
+    function formatFileSize(bytes) {
+      if (bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+    
+    async function encryptFile() {
+      if (!selectedFile) {
+        showResult('uploadResult', 'error', '请先选择文件');
+        return;
+      }
+      
+      const durationMinutes = parseInt(document.getElementById('durationMinutes').value);
+      if (durationMinutes < 1) {
+        showResult('uploadResult', 'error', '加密时长至少1分钟');
+        return;
+      }
+      
+      const btn = document.getElementById('encryptBtn');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<div class="loading" style="padding: 0; display: inline-block;"><div class="spinner" style="width: 20px; height: 20px; margin: 0; display: inline-block;"></div></div> 处理中...';
+      
+      try {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('durationMinutes', durationMinutes);
+        
+        const response = await fetch(`${API_BASE}/api/upload`, {
+          method: 'POST',
+          body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          const data = result.data;
+          showResult('uploadResult', 'success', `
+            <h3>✅ 加密成功！</h3>
+            <div class="info-row">
+              <span class="label">📄 原文件名：</span>${data.originalName}
+            </div>
+            <div class="info-row">
+              <span class="label">🔑 卡密：</span>
+            </div>
+            <div class="license-key">${data.licenseKey}</div>
+            <div class="info-row">
+              <span class="label">⏱️ 加密时长：</span>${data.durationMinutes} 分钟
+            </div>
+            <div class="actions">
+              <a href="${API_BASE}${data.downloadUrl}" class="btn btn-success" download>
+                📥 下载加密文件
+              </a>
+              <button class="btn btn-primary" onclick="copyToClipboard('${data.licenseKey}')">
+                📋 复制卡密
+              </button>
+            </div>
+          `);
+        } else {
+          showResult('uploadResult', 'error', `❌ 加密失败: ${result.error}`);
+        }
+      } catch (error) {
+        showResult('uploadResult', 'error', `❌ 网络错误: ${error.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+    
+    async function verifyLicense() {
+      const licenseKey = document.getElementById('verifyLicenseKey').value.trim();
+      
+      if (!licenseKey) {
+        showResult('verifyResult', 'error', '请输入卡密');
+        return;
+      }
+      
+      try {
+        const response = await fetch(`${API_BASE}/api/license/verify`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ licenseKey })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success && !result.isExpired) {
+          let statusText = '';
+          if (result.isActive) {
+            statusText = `<span style="color: #28a745;">✅ 卡密已激活</span>`;
+          } else {
+            statusText = `<span style="color: #ffc107;">⏳ 卡密未激活</span>`;
+          }
+          
+          let remainingText = '';
+          if (result.remainingTime > 0) {
+            const minutes = Math.floor(result.remainingTime / 60000);
+            const seconds = Math.floor((result.remainingTime % 60000) / 1000);
+            remainingText = `<div class="info-row"><span class="label">⏱️ 剩余时间：</span>${minutes}分${seconds}秒</div>`;
+          }
+          
+          showResult('verifyResult', 'success', `
+            <h3>${statusText}</h3>
+            ${remainingText}
+          `);
+        } else {
+          showResult('verifyResult', 'error', `❌ ${result.error || '卡密无效或已过期'}`);
+        }
+      } catch (error) {
+        showResult('verifyResult', 'error', `❌ 网络错误: ${error.message}`);
+      }
+    }
+    
+    function showResult(elementId, type, message) {
+      const resultEl = document.getElementById(elementId);
+      resultEl.className = `result ${type} show`;
+      resultEl.innerHTML = message;
+    }
+    
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text).then(() => {
+        alert('卡密已复制到剪贴板！');
+      }).catch(() => {
+        alert('复制失败，请手动复制');
+      });
+    }
+  </script>
+</body>
+</html>
