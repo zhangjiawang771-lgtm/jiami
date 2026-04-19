@@ -1,0 +1,82 @@
+{
+  "3WOO-JRWC-MBUA-P3F2": {
+    "licenseKey": "3WOO-JRWC-MBUA-P3F2",
+    "fileId": "bba05520-cca7-46a3-a637-a911eb429bff",
+    "durationMinutes": 3,
+    "createdAt": 1776570659991,
+    "activatedAt": 1776570914259,
+    "expiresAt": 1776571094259,
+    "isActive": false,
+    "isExpired": true
+  },
+  "04P6-CUSN-58UB-L8GL": {
+    "licenseKey": "04P6-CUSN-58UB-L8GL",
+    "fileId": "5031d70a-53d2-42ba-9f2b-68b5d1a4d809",
+    "durationMinutes": 3,
+    "createdAt": 1776573900975,
+    "activatedAt": 1776573952374,
+    "expiresAt": 1776574132374,
+    "isActive": false,
+    "isExpired": true
+  },
+  "3CK3-EO1P-GETM-KXVF": {
+    "licenseKey": "3CK3-EO1P-GETM-KXVF",
+    "fileId": "aa818817-452c-4a17-8397-b37660eeb2ac",
+    "durationMinutes": 3,
+    "createdAt": 1776575602749,
+    "activatedAt": 1776575723126,
+    "expiresAt": 1776575903126,
+    "isActive": false,
+    "isExpired": true
+  },
+  "RRVS-PMFC-WLAW-LNKZ": {
+    "licenseKey": "RRVS-PMFC-WLAW-LNKZ",
+    "fileId": "a55636dd-e257-4dfa-a354-6ae1066d145c",
+    "durationMinutes": 3,
+    "createdAt": 1776575967072,
+    "activatedAt": null,
+    "expiresAt": null,
+    "isActive": false,
+    "isExpired": false
+  },
+  "IKYG-DLU7-T91F-PJ5T": {
+    "licenseKey": "IKYG-DLU7-T91F-PJ5T",
+    "fileId": "da73bbde-72da-40a5-81d2-2e8e07559534",
+    "durationMinutes": 3,
+    "createdAt": 1776575969928,
+    "activatedAt": 1776575998241,
+    "expiresAt": 1776576178241,
+    "isActive": true,
+    "isExpired": false
+  },
+  "NLE1-2L3Q-T9BM-4GL4": {
+    "licenseKey": "NLE1-2L3Q-T9BM-4GL4",
+    "fileId": "35fd84e7-286e-48cd-8491-7a96aeb77e8c",
+    "durationMinutes": 3,
+    "createdAt": 1776576449575,
+    "activatedAt": 1776576484048,
+    "expiresAt": 1776576664048,
+    "isActive": true,
+    "isExpired": false
+  },
+  "XOJK-P1GO-A56U-VCDF": {
+    "licenseKey": "XOJK-P1GO-A56U-VCDF",
+    "fileId": "789fdde6-bfa3-47cd-8ef2-c286500c6057",
+    "durationMinutes": 3,
+    "createdAt": 1776576521708,
+    "activatedAt": 1776576548039,
+    "expiresAt": 1776576728039,
+    "isActive": false,
+    "isExpired": true
+  },
+  "BDTS-H6X7-75S5-LWMW": {
+    "licenseKey": "BDTS-H6X7-75S5-LWMW",
+    "fileId": "3615f962-a7fe-48c0-9875-e1936987a97d",
+    "durationMinutes": 3,
+    "createdAt": 1776576784735,
+    "activatedAt": 1776576854855,
+    "expiresAt": 1776577034855,
+    "isActive": false,
+    "isExpired": true
+  }
+}
