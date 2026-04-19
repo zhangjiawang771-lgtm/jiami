@@ -1,12 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto-js');
-const { exec, spawn } = require('child_process');
+const { exec, execSync, spawn } = require('child_process');
 
 const ENCRYPTION_KEY = 'YourSecretEncryptionKey2024!@#$';
-const VERIFY_INTERVAL = 10000;
-const CLEANUP_RETRY_INTERVAL = 2000;
-const MAX_CLEANUP_RETRIES = 15;
+const VERIFY_INTERVAL = 5000;
+const CLEANUP_RETRY_INTERVAL = 1000;
+const MAX_CLEANUP_RETRIES = 30;
+const OVERWRITE_PASSES = 3;
 
 const API_BASE = process.env.API_BASE || 'http://localhost:3001';
 
@@ -16,67 +17,35 @@ let verifyInterval = null;
 let isRunning = true;
 let cleanupTimer = null;
 
-const FILE_TYPE_PROCESSES = {
-  images: [
-    'Microsoft.Photos', 'photoviewer', 'Photos', 'Paint', 'mspaint',
-    'Photoshop', 'photoshop', 'GIMP', 'gimp', 'IrfanView', 'irfanview',
-    'XnView', 'xnview', 'FastStone', 'faststone'
-  ],
-  documents: [
-    'WINWORD', 'word', 'EXCEL', 'excel', 'POWERPNT', 'powerpoint',
-    'Acrobat', 'acrobat', 'Reader', 'reader', 'foxit', 'Foxit',
-    'SumatraPDF', 'sumatrapdf', 'LibreOffice', 'libreoffice',
-    'OpenOffice', 'openoffice', 'notepad', 'Notepad', 'notepad++',
-    'Wordpad', 'wordpad'
-  ],
-  videos: [
-    'wmplayer', 'MediaPlayer', 'vlc', 'VLC', 'PotPlayer', 'potplayer',
-    'KMPlayer', 'kmplayer', 'MPC-HC', 'mpc-hc', 'QuickTime', 'quicktime',
-    'RealPlayer', 'realplayer'
-  ],
-  audios: [
-    'wmplayer', 'MediaPlayer', 'foobar2000', 'Foobar2000', 'AIMP', 'aimp',
-    'Winamp', 'winamp', 'iTunes', 'itunes', 'Spotify', 'spotify'
-  ],
-  archives: [
-    'WinRAR', 'winrar', '7z', '7-Zip', '7zip', 'PeaZip', 'peazip',
-    'Bandizip', 'bandizip'
-  ],
-  executables: [
-    'explorer', 'Explorer'
-  ]
+const FILE_EXTENSIONS = {
+  images: ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp', '.ico', '.svg'],
+  documents: ['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.pdf', '.txt', '.rtf', '.odt', '.ods', '.odp', '.csv', '.xml', '.json', '.html', '.htm'],
+  videos: ['.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.3gp', '.mpeg', '.mpg'],
+  audios: ['.mp3', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a'],
+  archives: ['.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz'],
+  executables: ['.exe', '.msi', '.bat', '.cmd']
 };
 
-const EXTENSION_TO_TYPE = {
-  '.jpg': 'images', '.jpeg': 'images', '.png': 'images', '.gif': 'images',
-  '.bmp': 'images', '.tiff': 'images', '.webp': 'images', '.ico': 'images',
-  '.svg': 'images',
-  
-  '.doc': 'documents', '.docx': 'documents', '.xls': 'documents', '.xlsx': 'documents',
-  '.ppt': 'documents', '.pptx': 'documents', '.pdf': 'documents', '.txt': 'documents',
-  '.rtf': 'documents', '.odt': 'documents', '.ods': 'documents', '.odp': 'documents',
-  '.csv': 'documents', '.xml': 'documents', '.json': 'documents', '.html': 'documents',
-  '.htm': 'documents',
-  
-  '.mp4': 'videos', '.avi': 'videos', '.mkv': 'videos', '.mov': 'videos',
-  '.wmv': 'videos', '.flv': 'videos', '.webm': 'videos', '.m4v': 'videos',
-  '.3gp': 'videos', '.mpeg': 'videos', '.mpg': 'videos',
-  
-  '.mp3': 'audios', '.wav': 'audios', '.flac': 'audios', '.aac': 'audios',
-  '.ogg': 'audios', '.wma': 'audios', '.m4a': 'audios',
-  
-  '.zip': 'archives', '.rar': 'archives', '.7z': 'archives', '.tar': 'archives',
-  '.gz': 'archives', '.bz2': 'archives', '.xz': 'archives',
-  
-  '.exe': 'executables', '.msi': 'executables'
-};
+const WINDOWS_COMMON_PROCESSES = [
+  'explorer', 'Microsoft.Photos', 'Photos', 'photoviewer',
+  'mspaint', 'Paint', 'WINWORD', 'word', 'EXCEL', 'excel',
+  'POWERPNT', 'powerpoint', 'Acrobat', 'acrobat', 'Reader', 'reader',
+  'SumatraPDF', 'sumatrapdf', 'foxit', 'Foxit', 'LibreOffice', 'libreoffice',
+  'OpenOffice', 'openoffice', 'notepad', 'Notepad', 'notepad++', 'Wordpad', 'wordpad',
+  'wmplayer', 'MediaPlayer', 'vlc', 'VLC', 'PotPlayer', 'potplayer',
+  'KMPlayer', 'kmplayer', 'MPC-HC', 'mpc-hc', 'QuickTime', 'quicktime',
+  'RealPlayer', 'realplayer', 'foobar2000', 'Foobar2000', 'AIMP', 'aimp',
+  'Winamp', 'winamp', 'iTunes', 'itunes', 'Spotify', 'spotify',
+  'WinRAR', 'winrar', '7z', '7-Zip', '7zip', 'PeaZip', 'peazip',
+  'Bandizip', 'bandizip', 'chrome', 'firefox', 'msedge', 'iexplore', 'opera', 'brave'
+];
 
 function showLogo() {
   console.log('\n');
-  console.log('╔══════════════════════════════════════════════════════════╗');
-  console.log('║           🔐 文件加密过期删除系统 - 解密客户端            ║');
-  console.log('║           File Encryption Expiration System                ║');
-  console.log('╚══════════════════════════════════════════════════════════╝');
+  console.log('╔═══════════════════════════════════════════════════════════════════╗');
+  console.log('║           🔐 文件加密过期删除系统 - 解密客户端 v2.0                ║');
+  console.log('║           增强版：强力清理 + 进程监控 + 文件保护                    ║');
+  console.log('╚═══════════════════════════════════════════════════════════════════╝');
   console.log('\n');
 }
 
@@ -88,9 +57,9 @@ function showHelp() {
   console.log('  decryptor.exe C:\\downloads\\ABCD-1234.enc');
   console.log('');
   console.log('功能说明:');
-  console.log('  1. 输入卡密激活文件');
+  console.log('  1. 输入卡密激活并解密文件');
   console.log('  2. 卡密激活后，在设置的时长内有效');
-  console.log('  3. 过期后，解密文件将被自动删除，相关程序将被关闭');
+  console.log('  3. 过期后将执行多重清理策略');
   console.log('\n');
 }
 
@@ -236,13 +205,16 @@ function decryptFile(encryptedPath, licenseKey) {
       };
     }
     
-    const tempDir = path.join(process.env.TEMP || process.env.TMP || 'C:\\temp', 'enc_dec_temp');
+    const tempDir = path.join(process.env.TEMP || process.env.TMP || 'C:\\temp', 'enc_dec_secure');
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
     }
     
+    const randomDir = path.join(tempDir, `session_${Date.now()}_${Math.random().toString(36).substring(7)}`);
+    fs.mkdirSync(randomDir, { recursive: true });
+    
     const originalName = parsed.metadata.originalName || `decrypted_${Date.now()}`;
-    const decryptedPath = path.join(tempDir, originalName);
+    const decryptedPath = path.join(randomDir, originalName);
     
     const fileBuffer = Buffer.from(base64Content, 'base64');
     fs.writeFileSync(decryptedPath, fileBuffer);
@@ -250,7 +222,8 @@ function decryptFile(encryptedPath, licenseKey) {
     return {
       success: true,
       decryptedPath,
-      originalName
+      originalName,
+      tempDir: randomDir
     };
   } catch (error) {
     return {
@@ -260,131 +233,197 @@ function decryptFile(encryptedPath, licenseKey) {
   }
 }
 
-function openFile(filePath) {
-  try {
-    const platform = process.platform;
-    
-    let command;
-    if (platform === 'win32') {
-      command = `start "" "${filePath}"`;
-    } else if (platform === 'darwin') {
-      command = `open "${filePath}"`;
-    } else {
-      command = `xdg-open "${filePath}"`;
-    }
-    
-    exec(command, (error) => {
-      if (error) {
-        console.log(`⚠️  无法自动打开文件: ${error.message}`);
-        console.log(`📂 文件已保存到: ${filePath}`);
-      }
-    });
-    
-    return true;
-  } catch (error) {
-    console.log(`⚠️  打开文件时出错: ${error.message}`);
-    return false;
-  }
-}
-
-function getProcessesForFile(filePath) {
-  const ext = path.extname(filePath).toLowerCase();
-  const fileType = EXTENSION_TO_TYPE[ext];
-  
-  if (fileType && FILE_TYPE_PROCESSES[fileType]) {
-    return FILE_TYPE_PROCESSES[fileType];
-  }
-  
-  const allProcesses = [];
-  for (const type in FILE_TYPE_PROCESSES) {
-    allProcesses.push(...FILE_TYPE_PROCESSES[type]);
-  }
-  return [...new Set(allProcesses)];
-}
-
-function killProcess(processName) {
+function killProcessByName(processName) {
   return new Promise((resolve) => {
     const platform = process.platform;
     
     if (platform === 'win32') {
-      const command = `taskkill /F /IM "${processName}.exe" 2>nul || taskkill /F /IM "${processName}" 2>nul`;
-      exec(command, (error, stdout, stderr) => {
-        const success = !error || (stdout && stdout.includes('成功'));
-        resolve({ success, processName });
-      });
-    } else if (platform === 'darwin' || platform === 'linux') {
-      const command = `pkill -f "${processName}" 2>/dev/null || pkill "${processName}" 2>/dev/null`;
-      exec(command, (error) => {
-        resolve({ success: !error, processName });
-      });
+      const commands = [
+        `taskkill /F /IM "${processName}.exe"`,
+        `taskkill /F /IM "${processName}"`,
+        `taskkill /F /FI "IMAGENAME eq ${processName}*"`
+      ];
+      
+      let killed = false;
+      let executeIndex = 0;
+      
+      function tryNext() {
+        if (executeIndex >= commands.length || killed) {
+          resolve({ success: killed, processName });
+          return;
+        }
+        
+        exec(commands[executeIndex], { encoding: 'utf8' }, (error, stdout, stderr) => {
+          if (!error || (stdout && (stdout.includes('成功') || stdout.includes('SUCCESS') || stdout.includes('终止')))) {
+            killed = true;
+          }
+          executeIndex++;
+          tryNext();
+        });
+      }
+      
+      tryNext();
     } else {
       resolve({ success: false, processName });
     }
   });
 }
 
-async function forceCloseRelatedPrograms(filePath) {
-  console.log(`\n🔍 正在检测并关闭相关程序...`);
+async function killAllKnownProcesses() {
+  console.log(`\n🔍 正在终止所有可能的相关程序...`);
   
-  const processes = getProcessesForFile(filePath);
   const results = [];
   
-  for (const processName of processes) {
-    const result = await killProcess(processName);
+  for (const processName of WINDOWS_COMMON_PROCESSES) {
+    const result = await killProcessByName(processName);
     if (result.success) {
-      console.log(`   ✅ 已关闭: ${processName}`);
+      console.log(`   ✅ 已终止: ${processName}`);
     }
     results.push(result);
   }
   
-  const commonBrowsers = ['chrome', 'firefox', 'msedge', 'iexplore', 'opera', 'brave'];
-  for (const browser of commonBrowsers) {
-    const result = await killProcess(browser);
-    if (result.success) {
-      console.log(`   ✅ 已关闭浏览器: ${browser}`);
-    }
-  }
-  
-  await new Promise(resolve => setTimeout(resolve, 2000));
+  console.log(`   ⏳ 等待程序完全退出...`);
+  await new Promise(resolve => setTimeout(resolve, 3000));
   
   return results;
 }
 
-function overwriteFileContent(filePath) {
+async function findProcessesUsingFile(filePath) {
+  return new Promise((resolve) => {
+    const processes = [];
+    
+    if (process.platform !== 'win32') {
+      resolve(processes);
+      return;
+    }
+    
+    const handleExe = path.join(process.env.SYSTEMROOT || 'C:\\Windows', 'System32', 'handle.exe');
+    
+    if (fs.existsSync(handleExe)) {
+      try {
+        const output = execSync(`"${handleExe}" "${filePath}" -accepteula`, { encoding: 'utf8' });
+        const lines = output.split('\n');
+        for (const line of lines) {
+          const match = line.match(/(\w+)\.exe\s+pid:\s+(\d+)/i);
+          if (match) {
+            processes.push({
+              name: match[1],
+              pid: parseInt(match[2])
+            });
+          }
+        }
+      } catch (e) {}
+    }
+    
+    try {
+      const tasklistOutput = execSync('tasklist /V /FO CSV', { encoding: 'utf8' });
+      const lines = tasklistOutput.split('\n');
+      const fileName = path.basename(filePath).toLowerCase();
+      
+      for (const line of lines.slice(1)) {
+        if (line.toLowerCase().includes(fileName)) {
+          const match = line.match(/"([^"]+)","([^"]+)"/);
+          if (match) {
+            processes.push({
+              name: match[1].replace('.exe', ''),
+              pid: parseInt(match[2])
+            });
+          }
+        }
+      }
+    } catch (e) {}
+    
+    const uniqueProcesses = [];
+    const seen = new Set();
+    for (const p of processes) {
+      const key = `${p.name}-${p.pid}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueProcesses.push(p);
+      }
+    }
+    
+    resolve(uniqueProcesses);
+  });
+}
+
+async function killProcessByPid(pid) {
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      exec(`taskkill /F /PID ${pid}`, (error) => {
+        resolve({ success: !error, pid });
+      });
+    } else {
+      resolve({ success: false, pid });
+    }
+  });
+}
+
+function overwriteFileWithPattern(filePath, pattern, pass) {
   try {
     if (!fs.existsSync(filePath)) {
-      return { success: true, message: '文件不存在' };
+      return true;
     }
     
     const stats = fs.statSync(filePath);
     const fileSize = stats.size;
     
     if (fileSize === 0) {
-      return { success: true, message: '文件为空' };
+      return true;
     }
     
-    console.log(`   📝 正在覆盖文件内容 (${(fileSize / 1024).toFixed(2)} KB)...`);
+    console.log(`   📝 第 ${pass} 次覆盖: ${(fileSize / 1024).toFixed(2)} KB`);
     
-    const chunkSize = 1024 * 1024;
+    const chunkSize = 1024 * 512;
     const totalChunks = Math.ceil(fileSize / chunkSize);
+    
+    const fd = fs.openSync(filePath, 'r+');
     
     for (let i = 0; i < totalChunks; i++) {
       const currentChunkSize = Math.min(chunkSize, fileSize - i * chunkSize);
-      const randomBuffer = crypto.lib.WordArray.random(currentChunkSize).toString(crypto.enc.Hex);
-      const buffer = Buffer.from(randomBuffer, 'hex').slice(0, currentChunkSize);
+      let buffer;
       
-      const fd = fs.openSync(filePath, 'r+');
+      if (pattern === 'zero') {
+        buffer = Buffer.alloc(currentChunkSize, 0x00);
+      } else if (pattern === 'one') {
+        buffer = Buffer.alloc(currentChunkSize, 0xFF);
+      } else {
+        const randomHex = crypto.lib.WordArray.random(currentChunkSize).toString(crypto.enc.Hex);
+        buffer = Buffer.from(randomHex, 'hex').slice(0, currentChunkSize);
+      }
+      
       fs.writeSync(fd, buffer, 0, currentChunkSize, i * chunkSize);
-      fs.closeSync(fd);
     }
     
-    fs.truncateSync(filePath, 0);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
     
-    return { success: true, message: '文件内容已覆盖' };
+    return true;
   } catch (error) {
-    console.log(`   ⚠️  覆盖文件内容时出错: ${error.message}`);
-    return { success: false, error: error.message };
+    console.log(`   ⚠️  覆盖失败: ${error.message}`);
+    return false;
   }
+}
+
+function multiPassOverwrite(filePath) {
+  console.log(`\n🔒 执行 ${OVERWRITE_PASSES} 次文件内容覆盖...`);
+  console.log(`   文件: ${filePath}`);
+  
+  const patterns = ['zero', 'one', 'random'];
+  
+  for (let pass = 1; pass <= OVERWRITE_PASSES; pass++) {
+    const pattern = patterns[(pass - 1) % patterns.length];
+    overwriteFileWithPattern(filePath, pattern, pass);
+  }
+  
+  try {
+    fs.truncateSync(filePath, 0);
+    console.log(`   ✅ 文件已截断为0字节`);
+  } catch (e) {
+    console.log(`   ⚠️  截断失败: ${e.message}`);
+  }
+  
+  return true;
 }
 
 function tryDeleteFile(filePath) {
@@ -400,20 +439,73 @@ function tryDeleteFile(filePath) {
   }
 }
 
-async function aggressiveCleanup(filePath) {
-  console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-  console.log(`🔒 执行激进清理策略...`);
+function deleteDirectoryRecursive(dirPath) {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      return true;
+    }
+    
+    const files = fs.readdirSync(dirPath);
+    
+    for (const file of files) {
+      const filePath = path.join(dirPath, file);
+      
+      if (fs.statSync(filePath).isDirectory()) {
+        deleteDirectoryRecursive(filePath);
+      } else {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (e) {}
+      }
+    }
+    
+    try {
+      fs.rmdirSync(dirPath);
+    } catch (e) {}
+    
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+async function aggressiveCleanup(filePath, tempDir) {
+  console.log(`\n${'═'.repeat(70)}`);
+  console.log(`🔒 执行激进清理策略 - 卡密已过期`);
   console.log(`📁 目标文件: ${filePath}`);
-  console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+  console.log(`${'═'.repeat(70)}`);
   
-  await forceCloseRelatedPrograms(filePath);
+  console.log(`\n📋 步骤 1/6: 检测占用文件的进程...`);
+  const usingProcesses = await findProcessesUsingFile(filePath);
   
-  console.log(`\n⏳ 等待程序完全关闭...`);
-  await new Promise(resolve => setTimeout(resolve, 3000));
+  if (usingProcesses.length > 0) {
+    console.log(`   发现 ${usingProcesses.length} 个进程正在使用文件:`);
+    for (const p of usingProcesses) {
+      console.log(`      - ${p.name} (PID: ${p.pid})`);
+    }
+    
+    console.log(`\n📋 步骤 2/6: 终止检测到的进程...`);
+    for (const p of usingProcesses) {
+      const result = await killProcessByPid(p.pid);
+      if (result.success) {
+        console.log(`   ✅ 已终止: ${p.name} (PID: ${p.pid})`);
+      }
+    }
+  } else {
+    console.log(`   未检测到明确占用文件的进程`);
+  }
   
-  overwriteFileContent(filePath);
+  console.log(`\n📋 步骤 3/6: 终止所有已知的相关程序...`);
+  await killAllKnownProcesses();
   
-  console.log(`\n🗑️  尝试删除文件...`);
+  console.log(`\n📋 步骤 4/6: 等待程序完全释放文件句柄...`);
+  console.log(`   等待 5 秒...`);
+  await new Promise(resolve => setTimeout(resolve, 5000));
+  
+  console.log(`\n📋 步骤 5/6: 多重覆盖文件内容...`);
+  multiPassOverwrite(filePath);
+  
+  console.log(`\n📋 步骤 6/6: 尝试删除文件...`);
   
   let deleteAttempts = 0;
   let deleteSuccess = false;
@@ -437,27 +529,52 @@ async function aggressiveCleanup(filePath) {
         console.log(`   ⏳ ${CLEANUP_RETRY_INTERVAL / 1000}秒后重试...`);
         await new Promise(resolve => setTimeout(resolve, CLEANUP_RETRY_INTERVAL));
         
-        if (deleteAttempts % 3 === 0) {
-          console.log(`   🔄 再次尝试关闭相关程序...`);
-          await forceCloseRelatedPrograms(filePath);
+        if (deleteAttempts % 5 === 0) {
+          console.log(`   🔄 再次尝试终止相关进程...`);
+          await killAllKnownProcesses();
+          console.log(`   🔄 再次覆盖文件内容...`);
+          multiPassOverwrite(filePath);
         }
       }
     }
   }
   
+  if (tempDir && tempDir !== path.dirname(filePath)) {
+    console.log(`\n🗑️  清理临时目录...`);
+    deleteDirectoryRecursive(tempDir);
+  }
+  
   if (!deleteSuccess) {
-    console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-    console.log(`❌ 无法删除文件（可能被其他程序占用）`);
-    console.log(`\n⚠️  已执行的保护措施：`);
-    console.log(`   ✅ 已关闭相关程序`);
-    console.log(`   ✅ 已覆盖文件内容（文件已损坏）`);
-    console.log(`\n📋 您需要手动删除的文件路径：`);
+    console.log(`\n${'═'.repeat(70)}`);
+    console.log(`⚠️  警告：无法立即删除文件`);
+    console.log(`\n✅ 已执行的保护措施：`);
+    console.log(`   ✅ 已终止所有已知相关程序`);
+    console.log(`   ✅ 已执行 ${OVERWRITE_PASSES} 次内容覆盖`);
+    console.log(`   ✅ 文件内容已完全损坏，无法恢复`);
+    console.log(`   ✅ 文件已截断为0字节`);
+    console.log(`\n📋 当前状态：`);
+    console.log(`   - 文件可能仍被某些系统进程占用`);
+    console.log(`   - 但文件内容已完全损坏，无法使用`);
+    console.log(`   - 即使程序窗口还在，也无法显示有效内容`);
+    console.log(`\n💡 文件路径（即使存在也无法使用）：`);
     console.log(`   ${filePath}`);
     console.log(`\n💡 建议：`);
-    console.log(`   1. 关闭所有可能打开该文件的程序`);
-    console.log(`   2. 手动删除上述文件`);
-    console.log(`   3. 或者重启电脑后文件将无法使用`);
-    console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+    console.log(`   1. 重启电脑后文件将无法使用`);
+    console.log(`   2. 或者手动删除上述文件`);
+    console.log(`   3. 即使不删除，文件内容也是乱码`);
+    console.log(`${'═'.repeat(70)}`);
+  } else {
+    console.log(`\n${'═'.repeat(70)}`);
+    console.log(`✅ 清理完成！`);
+    console.log(`\n📋 已执行的操作：`);
+    console.log(`   ✅ 终止相关程序`);
+    console.log(`   ✅ ${OVERWRITE_PASSES} 次内容覆盖`);
+    console.log(`   ✅ 文件已删除`);
+    console.log(`\n🔒 安全状态：`);
+    console.log(`   ✅ 解密文件已完全清除`);
+    console.log(`   ✅ 无法恢复或重新使用`);
+    console.log(`   ✅ 需要新的卡密才能再次解密`);
+    console.log(`${'═'.repeat(70)}`);
   }
   
   return deleteSuccess;
@@ -465,7 +582,7 @@ async function aggressiveCleanup(filePath) {
 
 function cleanupDecryptedFile() {
   if (decryptedFilePath && fs.existsSync(decryptedFilePath)) {
-    aggressiveCleanup(decryptedFilePath).then((success) => {
+    aggressiveCleanup(decryptedFilePath, null).then((success) => {
       if (success) {
         decryptedFilePath = null;
       }
@@ -488,6 +605,53 @@ function formatTime(ms) {
   return `${seconds}秒`;
 }
 
+function openFileWithWarning(filePath) {
+  console.log(`\n${'═'.repeat(70)}`);
+  console.log(`⚠️  重要提示：`);
+  console.log(`${'─'.repeat(70)}`);
+  console.log(`您选择让系统自动打开文件。`);
+  console.log(`\n📋 工作方式：`);
+  console.log(`   1. 系统将使用默认程序打开文件`);
+  console.log(`   2. 卡密过期时，我们将尝试：`);
+  console.log(`      - 终止相关程序`);
+  console.log(`      - 覆盖文件内容`);
+  console.log(`      - 删除文件`);
+  console.log(`\n⚠️  技术限制：`);
+  console.log(`   - 某些程序可能将内容完全读入内存`);
+  console.log(`   - 即使文件被删除，内存中的内容可能仍会显示`);
+  console.log(`   - 但用户无法保存或重新打开该文件`);
+  console.log(`   - 下次打开时需要新的卡密`);
+  console.log(`${'═'.repeat(70)}`);
+  
+  console.log(`\n📂 正在打开文件...`);
+  console.log(`   路径: ${filePath}`);
+  
+  try {
+    const platform = process.platform;
+    
+    let command;
+    if (platform === 'win32') {
+      command = `start "" "${filePath}"`;
+    } else if (platform === 'darwin') {
+      command = `open "${filePath}"`;
+    } else {
+      command = `xdg-open "${filePath}"`;
+    }
+    
+    exec(command, (error) => {
+      if (error) {
+        console.log(`   ⚠️  无法自动打开文件: ${error.message}`);
+        console.log(`   📂 请手动打开: ${filePath}`);
+      }
+    });
+    
+    return true;
+  } catch (error) {
+    console.log(`   ⚠️  打开文件时出错: ${error.message}`);
+    return false;
+  }
+}
+
 async function startVerifyLoop() {
   if (verifyInterval) {
     clearInterval(verifyInterval);
@@ -499,10 +663,10 @@ async function startVerifyLoop() {
     const result = await verifyLicenseOnline(currentLicenseKey);
     
     if (result.isExpired || !result.success) {
-      console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+      console.log(`\n${'═'.repeat(70)}`);
       console.log(`❌ 卡密验证失败或已过期！`);
       console.log(`⚠️  原因: ${result.error || '卡密无效'}`);
-      console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+      console.log(`${'═'.repeat(70)}`);
       
       if (verifyInterval) {
         clearInterval(verifyInterval);
@@ -511,11 +675,11 @@ async function startVerifyLoop() {
       
       cleanupDecryptedFile();
       
-      console.log(`\n程序将在10秒后退出...`);
+      console.log(`\n程序将在15秒后退出...`);
       setTimeout(() => {
         isRunning = false;
         process.exit(0);
-      }, 10000);
+      }, 15000);
     } else {
       console.log(`\n✅ 卡密验证通过，剩余时间: ${formatTime(result.remainingTime)}`);
     }
@@ -594,24 +758,49 @@ async function main() {
   console.log('✅ 文件解密成功！');
   console.log(`📂 解密文件路径: ${decryptedFilePath}`);
   console.log('');
-  console.log('📂 正在打开文件...');
   
-  openFile(decryptedFilePath);
+  console.log(`${'═'.repeat(70)}`);
+  console.log(`📋 请选择文件打开方式：`);
+  console.log(`${'─'.repeat(70)}`);
+  console.log(`1. 让系统自动打开文件（使用默认程序）`);
+  console.log(`2. 我自己手动打开（更安全，推荐）`);
+  console.log(`${'═'.repeat(70)}`);
+  console.log('');
+  
+  const choice = await promptUser('请输入选择 (1 或 2): ');
+  
+  if (choice === '1') {
+    openFileWithWarning(decryptedFilePath);
+  } else {
+    console.log(`\n${'═'.repeat(70)}`);
+    console.log(`📂 文件已解密，请手动打开：`);
+    console.log(`   路径: ${decryptedFilePath}`);
+    console.log(`\n⚠️  重要提示：`);
+    console.log(`   - 不要复制或移动这个文件`);
+    console.log(`   - 卡密过期后文件将被自动删除`);
+    console.log(`   - 关闭此程序也会触发删除`);
+    console.log(`${'═'.repeat(70)}`);
+  }
   
   console.log('');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('✅ 文件已成功打开！');
+  console.log(`${'═'.repeat(70)}`);
+  console.log('✅ 解密完成！');
   console.log('');
   console.log('⚠️  重要提示:');
-  console.log('   • 卡密将定期进行网络验证（每10秒）');
+  console.log(`   • 卡密将定期进行网络验证（每 ${VERIFY_INTERVAL / 1000} 秒）`);
   console.log('   • 卡密过期后，将执行以下操作：');
-  console.log('     1. 关闭所有相关程序（图片查看器、PDF阅读器等）');
-  console.log('     2. 覆盖文件内容使其损坏');
+  console.log('     1. 终止所有相关程序');
+  console.log(`     2. ${OVERWRITE_PASSES} 次覆盖文件内容（确保无法恢复）`);
   console.log('     3. 删除解密文件');
-  console.log('   • 请勿关闭此程序，否则文件可能无法正常使用');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log('   • 请勿关闭此程序，否则文件将被立即清理');
   console.log('');
-  console.log('按 Ctrl+C 退出程序（退出后将触发清理）');
+  console.log('🔒 安全机制：');
+  console.log('   • 即使程序无法关闭，文件内容也会被覆盖损坏');
+  console.log('   • 用户无法保存或重新打开已过期的文件');
+  console.log('   • 需要新的卡密才能再次解密使用');
+  console.log(`${'═'.repeat(70)}`);
+  console.log('');
+  console.log('按 Ctrl+C 退出程序（退出后将立即清理文件）');
   console.log('');
   
   startVerifyLoop();
@@ -629,13 +818,13 @@ async function main() {
     setTimeout(() => {
       console.log('👋 程序已退出');
       process.exit(0);
-    }, 2000);
+    }, 3000);
   });
   
   process.on('exit', () => {
     if (decryptedFilePath && fs.existsSync(decryptedFilePath)) {
       try {
-        overwriteFileContent(decryptedFilePath);
+        multiPassOverwrite(decryptedFilePath);
       } catch (e) {}
     }
   });

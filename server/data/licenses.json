@@ -18,5 +18,15 @@
     "expiresAt": 1776574132374,
     "isActive": false,
     "isExpired": true
+  },
+  "3CK3-EO1P-GETM-KXVF": {
+    "licenseKey": "3CK3-EO1P-GETM-KXVF",
+    "fileId": "aa818817-452c-4a17-8397-b37660eeb2ac",
+    "durationMinutes": 3,
+    "createdAt": 1776575602749,
+    "activatedAt": 1776575723126,
+    "expiresAt": 1776575903126,
+    "isActive": true,
+    "isExpired": false
   }
 }
