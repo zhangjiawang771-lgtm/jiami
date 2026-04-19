@@ -185,6 +185,8 @@ async function activateLicenseOnline(licenseKey) {
 
 function decryptFile(encryptedPath, licenseKey) {
   try {
+    console.log(`   🔍 读取加密文件: ${encryptedPath}`);
+    
     const fileContent = fs.readFileSync(encryptedPath, 'utf8');
     const parsed = JSON.parse(fileContent);
     
@@ -195,15 +197,39 @@ function decryptFile(encryptedPath, licenseKey) {
       };
     }
     
-    const decrypted = crypto.AES.decrypt(parsed.data, licenseKey + ENCRYPTION_KEY);
-    const base64Content = decrypted.toString(crypto.enc.Utf8);
+    console.log(`   🔐 原文件名: ${parsed.metadata.originalName}`);
+    console.log(`   🔐 使用卡密解密中...`);
     
-    if (!base64Content) {
+    const fullKey = licenseKey + ENCRYPTION_KEY;
+    
+    let decrypted;
+    try {
+      decrypted = crypto.AES.decrypt(parsed.data, fullKey);
+    } catch (e) {
       return {
         success: false,
-        error: '解密失败，卡密可能无效'
+        error: `解密失败: 卡密可能无效 (${e.message})`
       };
     }
+    
+    let base64Content;
+    try {
+      base64Content = decrypted.toString(crypto.enc.Utf8);
+    } catch (e) {
+      return {
+        success: false,
+        error: '解密失败！卡密可能不正确，请检查卡密是否输入正确'
+      };
+    }
+    
+    if (!base64Content || base64Content.length === 0) {
+      return {
+        success: false,
+        error: '解密失败！卡密无效，请确认卡密是否正确'
+      };
+    }
+    
+    console.log(`   ✅ 解密成功，正在重建文件...`);
     
     const tempDir = path.join(process.env.TEMP || process.env.TMP || 'C:\\temp', 'enc_dec_secure');
     if (!fs.existsSync(tempDir)) {
@@ -216,8 +242,20 @@ function decryptFile(encryptedPath, licenseKey) {
     const originalName = parsed.metadata.originalName || `decrypted_${Date.now()}`;
     const decryptedPath = path.join(randomDir, originalName);
     
-    const fileBuffer = Buffer.from(base64Content, 'base64');
+    let fileBuffer;
+    try {
+      fileBuffer = Buffer.from(base64Content, 'base64');
+    } catch (e) {
+      return {
+        success: false,
+        error: '解密失败！文件数据损坏，可能卡密不正确'
+      };
+    }
+    
     fs.writeFileSync(decryptedPath, fileBuffer);
+    
+    console.log(`   ✅ 文件已保存到: ${decryptedPath}`);
+    console.log(`   📦 文件大小: ${(fileBuffer.length / 1024).toFixed(2)} KB`);
     
     return {
       success: true,
@@ -226,6 +264,7 @@ function decryptFile(encryptedPath, licenseKey) {
       tempDir: randomDir
     };
   } catch (error) {
+    console.error(`   ❌ 解密过程出错:`, error);
     return {
       success: false,
       error: `解密错误: ${error.message}`
